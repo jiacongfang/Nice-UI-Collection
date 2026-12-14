@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "collection.toml"
 BUILD_SCRIPT = ROOT / "scripts" / "build.py"
+CAPTURE_SCRIPT = ROOT / "scripts" / "capture.py"
 
 
 def slugify(text: str) -> str:
@@ -143,6 +144,7 @@ def main() -> None:
     parser.add_argument("--summary", default="", help="One-sentence summary.")
     parser.add_argument("-H", "--highlight", action="append", default=[], help="Design highlight bullet (repeatable).")
     parser.add_argument("--no-fetch", action="store_true", help="Skip fetching page HTML metadata.")
+    parser.add_argument("--screenshot", action="store_true", help="Capture a WebP preview screenshot into docs/assets/previews/<id>.webp.")
     parser.add_argument("--no-build", action="store_true", help="Do not run build.py after appending.")
     args = parser.parse_args()
 
@@ -208,6 +210,9 @@ def main() -> None:
         f.write("\n".join(block_lines))
 
     print(f"Added [{item_id}] {title} -> {DATA_PATH.relative_to(ROOT)}")
+
+    if args.screenshot:
+        subprocess.run([sys.executable, str(CAPTURE_SCRIPT), item_id, args.url, "--no-build"], check=True)
 
     if not args.no_build:
         subprocess.run([sys.executable, str(BUILD_SCRIPT)], check=True)

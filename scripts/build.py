@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Validate data/collection.toml and generate README.md and docs/index.html.
+"""Validate data/collection.toml and generate:
+  - assets/palettes/<id>.svg  (crisp visual color swatches for GitHub README)
+  - README.md                 (visual wall + categorized catalog + font/tag indices)
+  - docs/index.html           (interactive visual showcase with lightbox & live type tester)
 
 Zero third-party dependencies (requires Python 3.11+ for stdlib tomllib).
 """
@@ -20,7 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "collection.toml"
 README_PATH = ROOT / "README.md"
 DOCS_PATH = ROOT / "docs" / "index.html"
-PREVIEWS_DIR = ROOT / "assets" / "previews"
+PREVIEWS_DIR = ROOT / "docs" / "assets" / "previews"
+PALETTES_DIR = ROOT / "docs" / "assets" / "palettes"
 
 PREVIEW_EXTS = (".webp", ".png", ".jpg", ".jpeg", ".gif")
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -49,6 +53,10 @@ def find_preview(item: dict) -> str | None:
         if candidate.is_file():
             return candidate.relative_to(ROOT).as_posix()
     return None
+
+
+def github_anchor(text: str) -> str:
+    return re.sub(r"[^a-z0-9 -]", "", text.lower()).strip().replace(" ", "-")
 
 
 def load_and_validate() -> tuple[list[dict], list[dict]]:
@@ -120,24 +128,66 @@ def load_and_validate() -> tuple[list[dict], list[dict]]:
     return categories, items
 
 
-def format_palette_md(palette: list[str]) -> str:
-    if not palette:
-        return ""
-    chips = []
-    for hex_color in palette:
-        code = hex_color.upper()
-        chips.append(f"`{code}`")
-    return " · ".join(chips)
+def render_palette_svg(palette: list[str]) -> str:
+    """Render a compact, crisp SVG color swatch strip for GitHub README."""
+    swatch_w = 78
+    swatch_h = 26
+    gap = 8
+    pad_x = 4
+    pad_y = 4
+    label_h = 16
+    total_w = pad_x * 2 + len(palette) * swatch_w + max(0, len(palette) - 1) * gap
+    total_h = pad_y * 2 + swatch_h + label_h
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{total_h}" '
+        f'viewBox="0 0 {total_w} {total_h}" role="img" aria-label="Color palette">',
+        "  <style>",
+        '    .hex { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #6e7781; }',
+        "  </style>",
+    ]
+    for idx, color in enumerate(palette):
+        code = color.upper()
+        x = pad_x + idx * (swatch_w + gap)
+        cx = x + swatch_w / 2
+        parts.append(
+            f'  <rect x="{x}" y="{pad_y}" width="{swatch_w}" height="{swatch_h}" rx="6" '
+            f'fill="{code}" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>'
+        )
+        parts.append(
+            f'  <text x="{cx:.1f}" y="{pad_y + swatch_h + 13}" text-anchor="middle" class="hex">{code}</text>'
+        )
+    parts.append("</svg>\n")
+    return "\n".join(parts)
 
 
-def render_readme(categories: list[dict], items: list[dict]) -> str:
+def compute_palette_svgs(items: list[dict]) -> dict[str, str]:
+    svgs: dict[str, str] = {}
+    for item in items:
+        palette = item.get("palette", [])
+        if palette:
+            svgs[f"{item['id']}.svg"] = render_palette_svg(palette)
+    return svgs
+
+
+def html_escape(text: str) -> str:
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+def render_readme(categories: list[dict], items: list[dict], palette_files: dict[str, str]) -> str:
+    cat_by_id = {c["id"]: c for c in categories}
     by_cat: dict[str, list[dict]] = collections.defaultdict(list)
     for item in items:
         by_cat[item["category"]].append(item)
 
-    # Sort newest first within each category, then by title
+    # Sort newest first within each category, preserving file order on tie
     for cat_items in by_cat.values():
-        cat_items.sort(key=lambda x: (str(x.get("added", "")), x["title"].lower()), reverse=True)
+        cat_items.sort(key=lambda x: str(x.get("added", "")), reverse=True)
 
     font_map: dict[str, list[dict]] = collections.defaultdict(list)
     tag_counter: collections.Counter[str] = collections.Counter()
@@ -170,11 +220,44 @@ def render_readme(categories: list[dict], items: list[dict]) -> str:
     lines.append("")
     lines.append(
         "Quick links: "
+        "[Live Visual Gallery ↗](https://jiacongfang.github.io/Nice-UI-Collection/) · "
+        "[Visual Wall](#visual-wall) · "
+        "[Categories](#categories) · "
         "[Structured Data (`data/collection.toml`)](data/collection.toml) · "
-        "[Maintenance Guide (`MAINTENANCE.md`)](MAINTENANCE.md) · "
-        "[Static Visual Gallery (`docs/index.html`)](docs/index.html)"
+        "[Maintenance Guide (`MAINTENANCE.md`)](MAINTENANCE.md)"
     )
     lines.append("")
+
+    # Visual Wall (2-column thumbnail showcase right at the top!)
+    visual_items = [it for it in items if find_preview(it)]
+    if visual_items:
+        lines.append("## Visual Wall")
+        lines.append("")
+        lines.append("<table>")
+        for i in range(0, len(visual_items), 2):
+            row = visual_items[i : i + 2]
+            lines.append("  <tr>")
+            for item in row:
+                preview = find_preview(item)
+                cat = cat_by_id[item["category"]]
+                badge = f"{cat.get('icon', '')} {cat['name']}".strip()
+                venue = f" · <code>{html_escape(item['venue'])}</code>" if item.get("venue") else ""
+                title_esc = html_escape(item["title"])
+                url_esc = html_escape(item["url"])
+                lines.append('    <td width="50%" valign="top">')
+                lines.append(
+                    f'      <a href="{url_esc}"><img src="{preview}" alt="{title_esc}" width="100%" /></a><br />'
+                )
+                lines.append(
+                    f'      <strong><a href="{url_esc}">{title_esc}</a></strong><br />'
+                )
+                lines.append(f"      <sub>{html_escape(badge)}{venue} · <a href=\"#{item['id']}\">Notes ↓</a></sub>")
+                lines.append("    </td>")
+            if len(row) == 1:
+                lines.append('    <td width="50%"></td>')
+            lines.append("  </tr>")
+        lines.append("</table>")
+        lines.append("")
 
     # Table of contents
     lines.append("## Categories")
@@ -184,7 +267,7 @@ def render_readme(categories: list[dict], items: list[dict]) -> str:
     for cat in categories:
         count = len(by_cat[cat["id"]])
         icon = cat.get("icon", "•")
-        anchor = re.sub(r"[^a-z0-9 -]", "", f"{cat['name']}".lower()).strip().replace(" ", "-")
+        anchor = github_anchor(cat["name"])
         lines.append(f"| {icon} [{cat['name']}](#{anchor}) | {count} | {cat.get('description', '')} |")
     lines.append("")
 
@@ -200,13 +283,15 @@ def render_readme(categories: list[dict], items: list[dict]) -> str:
         if not cat_items:
             lines.append(
                 f"_No entries yet. Add one with "
-                f"`python3 scripts/add.py <url> -c {cat['id']}` or edit `data/collection.toml`._"
+                f"`python3 scripts/add.py <url> -c {cat['id']} --screenshot` or edit `data/collection.toml`._"
             )
             lines.append("")
             continue
 
         for item in cat_items:
             venue = f" `{item['venue']}`" if item.get("venue") else ""
+            lines.append(f'<a id="{item["id"]}"></a>')
+            lines.append("")
             lines.append(f"### [{item['title']}]({item['url']}){venue}")
             lines.append("")
 
@@ -226,19 +311,26 @@ def render_readme(categories: list[dict], items: list[dict]) -> str:
 
             preview = find_preview(item)
             if preview:
-                lines.append(f"![{item['title']} preview]({preview})")
+                lines.append(
+                    f'<a href="{html_escape(item["url"])}">'
+                    f'<img src="{preview}" alt="{html_escape(item["title"])} preview" width="760" />'
+                    f"</a>"
+                )
                 lines.append("")
 
             if item.get("summary"):
                 lines.append(item["summary"])
                 lines.append("")
 
+            palette_svg = f"{item['id']}.svg"
+            if palette_svg in palette_files:
+                lines.append(f"![{item['title']} color palette](docs/assets/palettes/{palette_svg})")
+                lines.append("")
+
             details: list[str] = []
             if item.get("fonts"):
                 fonts_str = ", ".join(f"`{f}`" for f in item["fonts"])
                 details.append(f"- **Fonts:** {fonts_str}")
-            if item.get("palette"):
-                details.append(f"- **Palette:** {format_palette_md(item['palette'])}")
             if item.get("tags"):
                 tags_str = " ".join(f"`#{t}`" for t in item["tags"])
                 details.append(f"- **Tags:** {tags_str}")
@@ -262,7 +354,7 @@ def render_readme(categories: list[dict], items: list[dict]) -> str:
         lines.append("| Font Family | Used In |")
         lines.append("| :--- | :--- |")
         for font in sorted(font_map, key=lambda s: (-len(font_map[s]), s.lower())):
-            used_in = ", ".join(f"[{it['id']}]({it['url']})" for it in font_map[font])
+            used_in = ", ".join(f"[{it['id']}](#{it['id']})" for it in font_map[font])
             lines.append(f"| `{font}` | {used_in} |")
         lines.append("")
 
@@ -281,8 +373,11 @@ def render_readme(categories: list[dict], items: list[dict]) -> str:
     lines.append("## Quick Add & Maintenance")
     lines.append("")
     lines.append("```bash")
-    lines.append("# Auto-fetch metadata from a URL and rebuild README + gallery")
-    lines.append('python3 scripts/add.py https://example.github.io/ -c project-pages -t interactive-demo,editorial --venue "CVPR 2026"')
+    lines.append("# Auto-fetch metadata + capture WebP preview screenshot + rebuild README & gallery")
+    lines.append('python3 scripts/add.py https://example.github.io/ -c project-pages -t interactive-demo --venue "CVPR 2026" --screenshot')
+    lines.append("")
+    lines.append("# Capture or refresh a preview screenshot for an existing item")
+    lines.append("python3 scripts/capture.py mod-isp")
     lines.append("")
     lines.append("# Or edit data/collection.toml manually and regenerate")
     lines.append("python3 scripts/build.py")
@@ -298,8 +393,12 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
     payload_items = []
     for item in items:
         preview = find_preview(item)
-        # docs/index.html sits one directory down from repo root
-        preview_rel = f"../{preview}" if preview and not preview.startswith(("http://", "https://")) else preview
+        if preview and preview.startswith("docs/"):
+            preview_rel = preview[len("docs/") :]
+        elif preview and not preview.startswith(("http://", "https://")):
+            preview_rel = f"../{preview}"
+        else:
+            preview_rel = preview
         payload_items.append(
             {
                 "id": item["id"],
@@ -315,13 +414,14 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
                 "tags": item.get("tags", []),
                 "fonts": item.get("fonts", []),
                 "palette": item.get("palette", []),
+                "specimen_font": item.get("specimen_font", ""),
+                "specimen_sample": item.get("specimen_sample", ""),
                 "summary": item.get("summary", ""),
                 "highlights": item.get("highlights", []),
                 "preview": preview_rel or "",
             }
         )
 
-    payload_items.sort(key=lambda x: (x["added"], x["title"].lower()), reverse=True)
     payload = {"categories": categories, "items": payload_items}
     data_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
 
@@ -330,7 +430,10 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Nice-UI-Collection — Research Aesthetic &amp; UI Showcase</title>
+  <title>Nice-UI-Collection — Visual Research Aesthetic Showcase</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {{
       --bg: #fbfbfa;
@@ -343,7 +446,8 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       --ink-3: #6c727d;
       --accent: #c4401a;
       --accent-soft: #fbebe4;
-      --radius: 12px;
+      --shadow: 0 8px 28px rgba(22, 24, 27, 0.08);
+      --radius: 14px;
       --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }}
@@ -359,6 +463,7 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
         --ink-3: #7f8794;
         --accent: #2bb3a3;
         --accent-soft: rgba(43, 179, 163, 0.14);
+        --shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
       }}
     }}
     :root[data-theme="dark"] {{
@@ -372,6 +477,7 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       --ink-3: #7f8794;
       --accent: #2bb3a3;
       --accent-soft: rgba(43, 179, 163, 0.14);
+      --shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
     }}
     * {{ box-sizing: border-box; }}
     body {{
@@ -383,9 +489,9 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       -webkit-font-smoothing: antialiased;
     }}
     .wrap {{
-      max-width: 1080px;
+      max-width: 1200px;
       margin: 0 auto;
-      padding: 2.5rem 1.25rem 4rem;
+      padding: 2.25rem 1.25rem 4.5rem;
     }}
     header {{
       display: flex;
@@ -393,18 +499,18 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       align-items: flex-start;
       gap: 1rem;
       flex-wrap: wrap;
-      padding-bottom: 1.5rem;
+      padding-bottom: 1.4rem;
       border-bottom: 1px solid var(--border);
     }}
     h1 {{
       margin: 0;
-      font-size: 1.75rem;
-      letter-spacing: -0.02em;
+      font-size: 1.85rem;
+      letter-spacing: -0.025em;
     }}
     .subtitle {{
       margin: 0.4rem 0 0;
       color: var(--ink-2);
-      max-width: 64ch;
+      max-width: 68ch;
       font-size: 0.96rem;
     }}
     .header-actions {{
@@ -417,9 +523,9 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       color: var(--ink-2);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 0.45rem 0.75rem;
+      padding: 0.45rem 0.78rem;
       font-family: var(--font-mono);
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       cursor: pointer;
     }}
     button.ghost:hover {{
@@ -438,21 +544,17 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       flex-wrap: wrap;
       align-items: center;
     }}
-    input[type="search"] {{
-      flex: 1;
-      min-width: 240px;
-      padding: 0.65rem 0.9rem;
+    input[type="search"], input[type="text"] {{
+      padding: 0.62rem 0.9rem;
       border-radius: 9px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--ink);
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       font-family: inherit;
     }}
-    input[type="search"]:focus {{
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
-    }}
+    input[type="search"] {{ flex: 1; min-width: 240px; }}
+    input:focus {{ outline: 2px solid var(--accent); outline-offset: 1px; }}
     .count {{
       font-family: var(--font-mono);
       font-size: 0.82rem;
@@ -468,7 +570,7 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       background: var(--surface);
       color: var(--ink-2);
       border-radius: 999px;
-      padding: 0.32rem 0.78rem;
+      padding: 0.34rem 0.82rem;
       font-size: 0.84rem;
       cursor: pointer;
       transition: border-color 0.15s, background 0.15s;
@@ -480,6 +582,26 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       color: var(--accent);
       font-weight: 600;
     }}
+    .type-bar {{
+      display: none;
+      align-items: center;
+      gap: 0.8rem;
+      flex-wrap: wrap;
+      padding: 0.8rem 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }}
+    .type-bar.show {{ display: flex; }}
+    .type-bar label {{
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--ink-3);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }}
+    .type-bar input[type="text"] {{ flex: 1; min-width: 240px; padding: 0.48rem 0.75rem; }}
+    .type-bar input[type="range"] {{ width: 110px; accent-color: var(--accent); }}
     .active-filter {{
       display: none;
       align-items: center;
@@ -491,30 +613,70 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
     .grid {{
       margin-top: 1.5rem;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-      gap: 1.15rem;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 1.35rem;
+    }}
+    .grid.compact {{
+      grid-template-columns: 1fr;
     }}
     .card {{
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 1.15rem 1.2rem;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
-      transition: border-color 0.15s, transform 0.15s;
+      transition: border-color 0.18s, transform 0.18s, box-shadow 0.18s;
     }}
     .card:hover {{
       border-color: var(--border-strong);
-      transform: translateY(-1px);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow);
+    }}
+    .palette-ribbon {{
+      display: flex;
+      height: 5px;
+      width: 100%;
+    }}
+    .palette-ribbon span {{ flex: 1; }}
+    .preview-wrap {{
+      position: relative;
+      overflow: hidden;
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--border);
+      cursor: zoom-in;
+      aspect-ratio: 16 / 10;
     }}
     .preview {{
       width: 100%;
-      aspect-ratio: 16 / 9;
+      height: 100%;
       object-fit: cover;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface-subtle);
+      object-position: top center;
+      display: block;
+      transition: transform 0.3s ease;
+    }}
+    .preview-wrap:hover .preview {{ transform: scale(1.025); }}
+    .preview-hint {{
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      background: rgba(11, 12, 14, 0.72);
+      color: #f4f5f7;
+      padding: 0.24rem 0.55rem;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      backdrop-filter: blur(6px);
+      opacity: 0;
+      transition: opacity 0.18s;
+    }}
+    .preview-wrap:hover .preview-hint {{ opacity: 1; }}
+    .card-body {{
+      padding: 1.1rem 1.2rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      flex: 1;
     }}
     .card-top {{
       display: flex;
@@ -528,7 +690,7 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
     .venue {{
       background: var(--surface-subtle);
       color: var(--ink-2);
-      padding: 0.15rem 0.5rem;
+      padding: 0.15rem 0.52rem;
       border-radius: 6px;
       border: 1px solid var(--border);
     }}
@@ -538,24 +700,31 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       line-height: 1.35;
       letter-spacing: -0.01em;
     }}
-    .card h2 a {{
-      color: var(--ink);
-      text-decoration: none;
-    }}
+    .card h2 a {{ color: var(--ink); text-decoration: none; }}
     .card h2 a:hover {{
       color: var(--accent);
       text-decoration: underline;
       text-underline-offset: 3px;
     }}
-    .authors {{
-      font-size: 0.82rem;
-      color: var(--ink-3);
-      margin: -0.35rem 0 0;
+    .authors {{ font-size: 0.82rem; color: var(--ink-3); margin: -0.35rem 0 0; }}
+    .summary {{ margin: 0; font-size: 0.9rem; color: var(--ink-2); }}
+    .live-specimen {{
+      padding: 0.85rem 0.95rem;
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      line-height: 1.25;
+      color: var(--ink);
+      overflow-wrap: anywhere;
     }}
-    .summary {{
-      margin: 0;
-      font-size: 0.9rem;
-      color: var(--ink-2);
+    .live-specimen-cap {{
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--ink-3);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 0.35rem;
     }}
     .highlights {{
       margin: 0;
@@ -566,12 +735,7 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       flex-direction: column;
       gap: 0.28rem;
     }}
-    .swatches {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.35rem;
-      align-items: center;
-    }}
+    .swatches {{ display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }}
     .swatch {{
       display: inline-flex;
       align-items: center;
@@ -586,20 +750,16 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       cursor: pointer;
     }}
     .dot {{
-      width: 10px;
-      height: 10px;
+      width: 11px;
+      height: 11px;
       border-radius: 50%;
       border: 1px solid rgba(128, 128, 128, 0.35);
       flex-shrink: 0;
     }}
-    .meta-chips {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.35rem;
-    }}
+    .meta-chips {{ display: flex; flex-wrap: wrap; gap: 0.35rem; }}
     .chip {{
       font-family: var(--font-mono);
-      font-size: 0.73rem;
+      font-size: 0.72rem;
       padding: 0.16rem 0.48rem;
       border-radius: 6px;
       border: 1px solid var(--border);
@@ -607,28 +767,29 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       color: var(--ink-2);
       cursor: pointer;
     }}
-    .chip.font-chip {{
-      border-style: dashed;
-    }}
-    .chip:hover {{
-      border-color: var(--accent);
-      color: var(--accent);
-    }}
+    .chip.font-chip {{ border-style: dashed; }}
+    .chip:hover {{ border-color: var(--accent); color: var(--accent); }}
     .links {{
       margin-top: auto;
-      padding-top: 0.65rem;
+      padding-top: 0.7rem;
       border-top: 1px solid var(--border);
       display: flex;
       gap: 0.85rem;
       flex-wrap: wrap;
+      align-items: center;
       font-family: var(--font-mono);
       font-size: 0.79rem;
     }}
-    .links a {{
+    .links a, .links button {{
       color: var(--accent);
       text-decoration: none;
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      cursor: pointer;
     }}
-    .links a:hover {{
+    .links a:hover, .links button:hover {{
       text-decoration: underline;
       text-underline-offset: 3px;
     }}
@@ -639,6 +800,58 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       border: 1px dashed var(--border);
       border-radius: var(--radius);
       color: var(--ink-3);
+    }}
+    /* Lightbox modal */
+    dialog.lightbox {{
+      width: min(1080px, 94vw);
+      max-height: 92vh;
+      padding: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }}
+    dialog.lightbox::backdrop {{
+      background: rgba(11, 12, 14, 0.72);
+      backdrop-filter: blur(4px);
+    }}
+    .lb-head {{
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.9rem 1.2rem;
+      border-bottom: 1px solid var(--border);
+    }}
+    .lb-title {{ font-weight: 600; font-size: 0.98rem; }}
+    .lb-actions {{ display: flex; gap: 0.5rem; align-items: center; }}
+    .lb-body {{
+      padding: 1rem 1.2rem 1.25rem;
+      overflow-y: auto;
+      max-height: calc(92vh - 64px);
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }}
+    .lb-stage img {{
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      display: block;
+    }}
+    .lb-stage iframe {{
+      width: 100%;
+      height: 68vh;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }}
+    .lb-note {{
+      font-size: 0.82rem;
+      color: var(--ink-3);
+      font-family: var(--font-mono);
     }}
     .toast {{
       position: fixed;
@@ -653,6 +866,7 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s;
+      z-index: 99;
     }}
     .toast.show {{ opacity: 1; }}
   </style>
@@ -662,10 +876,11 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
     <header>
       <div>
         <h1>Nice-UI-Collection</h1>
-        <p class="subtitle">Curated research project pages, scientific figures, typography pairings, and presentation videos.</p>
+        <p class="subtitle">Visual moodboard of research project pages, scientific figures, typography pairings, and presentation videos.</p>
       </div>
       <div class="header-actions">
-        <button class="ghost" id="themeBtn" type="button">Toggle theme</button>
+        <button class="ghost" id="typeTesterBtn" type="button">Aa Type Tester</button>
+        <button class="ghost" id="themeBtn" type="button">Theme</button>
       </div>
     </header>
 
@@ -675,6 +890,12 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
         <span class="count" id="count"></span>
       </div>
       <div class="pills" id="catPills"></div>
+      <div class="type-bar" id="typeBar">
+        <label for="sampleText">Live Sample</label>
+        <input id="sampleText" type="text" value="Differentiable Optical Rendering — 0123456789" />
+        <label for="sampleSize">Size</label>
+        <input id="sampleSize" type="range" min="18" max="44" value="26" />
+      </div>
       <div class="active-filter" id="activeFilter">
         <span id="activeFilterLabel"></span>
         <button class="ghost" id="clearFilterBtn" type="button">Clear</button>
@@ -683,22 +904,58 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
 
     <main class="grid" id="grid"></main>
   </div>
+
+  <dialog class="lightbox" id="lightbox">
+    <div class="lb-head">
+      <span class="lb-title" id="lbTitle"></span>
+      <div class="lb-actions">
+        <button class="ghost" id="lbModeBtn" type="button">Live Embed</button>
+        <a class="ghost" id="lbOpenLink" href="#" target="_blank" rel="noopener" style="text-decoration:none;">Open Site ↗</a>
+        <button class="ghost" id="lbCloseBtn" type="button">Close</button>
+      </div>
+    </div>
+    <div class="lb-body">
+      <div class="lb-stage" id="lbStage"></div>
+      <div id="lbMeta"></div>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast"></div>
 
   <script id="collection-data" type="application/json">{data_json}</script>
   <script>
     const DATA = JSON.parse(document.getElementById("collection-data").textContent);
-    const state = {{ category: "all", query: "", chipType: null, chipValue: null }};
+    const state = {{
+      category: "all",
+      query: "",
+      chipType: null,
+      chipValue: null,
+      showTypeTester: false,
+      sampleText: "Differentiable Optical Rendering — 0123456789",
+      sampleSize: 26,
+      lbItem: null,
+      lbLive: false,
+    }};
 
     const gridEl = document.getElementById("grid");
     const countEl = document.getElementById("count");
     const pillsEl = document.getElementById("catPills");
     const searchEl = document.getElementById("search");
+    const typeBarEl = document.getElementById("typeBar");
+    const sampleTextEl = document.getElementById("sampleText");
+    const sampleSizeEl = document.getElementById("sampleSize");
     const activeFilterEl = document.getElementById("activeFilter");
     const activeFilterLabelEl = document.getElementById("activeFilterLabel");
     const toastEl = document.getElementById("toast");
+    const lightboxEl = document.getElementById("lightbox");
+    const lbTitleEl = document.getElementById("lbTitle");
+    const lbStageEl = document.getElementById("lbStage");
+    const lbMetaEl = document.getElementById("lbMeta");
+    const lbModeBtn = document.getElementById("lbModeBtn");
+    const lbOpenLink = document.getElementById("lbOpenLink");
 
     const catById = Object.fromEntries(DATA.categories.map(c => [c.id, c]));
+    const itemById = Object.fromEntries(DATA.items.map(it => [it.id, it]));
 
     function esc(str) {{
       return String(str)
@@ -713,6 +970,17 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       toastEl.classList.add("show");
       clearTimeout(showToast._t);
       showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
+    }}
+
+    const LOADED_FONTS = new Set(["IBM Plex Sans", "IBM Plex Mono", "Hanken Grotesk", "DM Mono", "Optima"]);
+
+    function fontStackFor(item) {{
+      if (item.specimen_font) return item.specimen_font;
+      const available = (item.fonts || []).filter(f => LOADED_FONTS.has(f));
+      if (available.length) {{
+        return available.map(f => `"${{f}}"`).join(", ") + ", sans-serif";
+      }}
+      return "";
     }}
 
     function renderPills() {{
@@ -745,6 +1013,9 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       const visible = DATA.items.filter(matches);
       countEl.textContent = `${{visible.length}} / ${{DATA.items.length}} shown`;
 
+      const showBar = state.showTypeTester || state.category === "typography";
+      typeBarEl.classList.toggle("show", showBar);
+
       if (state.chipType) {{
         activeFilterLabelEl.textContent = `Filtered by ${{state.chipType}}: ${{state.chipValue}}`;
         activeFilterEl.classList.add("show");
@@ -759,12 +1030,28 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
 
       gridEl.innerHTML = visible.map(item => {{
         const cat = catById[item.category] || {{ name: item.category, icon: "" }};
+        const ribbonHtml = item.palette.length
+          ? `<div class="palette-ribbon">${{item.palette.map(hex => `<span style="background:${{esc(hex)}}"></span>`).join("")}}</div>`
+          : "";
         const previewHtml = item.preview
-          ? `<img class="preview" src="${{esc(item.preview)}}" alt="${{esc(item.title)}} preview" loading="lazy" />`
+          ? `<div class="preview-wrap" data-zoom="${{esc(item.id)}}">
+               <img class="preview" src="${{esc(item.preview)}}" alt="${{esc(item.title)}} preview" loading="lazy" />
+               <span class="preview-hint">Inspect / Live Preview</span>
+             </div>`
           : "";
         const venueHtml = item.venue ? `<span class="venue">${{esc(item.venue)}}</span>` : "";
         const authorsHtml = item.authors ? `<p class="authors">${{esc(item.authors)}}</p>` : "";
         const summaryHtml = item.summary ? `<p class="summary">${{esc(item.summary)}}</p>` : "";
+
+        const stack = fontStackFor(item);
+        const showSpecimen = (item.category === "typography" || state.showTypeTester) && stack;
+        const specimenHtml = showSpecimen
+          ? `<div class="live-specimen" style="font-family:${{esc(stack)}};font-size:${{state.sampleSize}}px">
+               <span class="live-specimen-cap">Live Render · ${{esc(item.fonts.join(" + "))}}</span>
+               ${{esc(state.sampleText || item.specimen_sample || item.title)}}
+             </div>`
+          : "";
+
         const highlightsHtml = item.highlights.length
           ? `<ul class="highlights">${{item.highlights.map(h => `<li>${{esc(h)}}</li>`).join("")}}</ul>`
           : "";
@@ -784,25 +1071,67 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
           item.paper ? `<a href="${{esc(item.paper)}}" target="_blank" rel="noopener">Paper</a>` : "",
           item.repo ? `<a href="${{esc(item.repo)}}" target="_blank" rel="noopener">Code</a>` : "",
           item.video ? `<a href="${{esc(item.video)}}" target="_blank" rel="noopener">Video</a>` : "",
+          item.preview ? `<button type="button" data-zoom="${{esc(item.id)}}">Zoom</button>` : "",
         ].filter(Boolean).join("");
 
         return `
           <article class="card">
+            ${{ribbonHtml}}
             ${{previewHtml}}
-            <div class="card-top">
-              <span>${{esc((cat.icon ? cat.icon + " " : "") + cat.name)}}</span>
-              ${{venueHtml}}
+            <div class="card-body">
+              <div class="card-top">
+                <span>${{esc((cat.icon ? cat.icon + " " : "") + cat.name)}}</span>
+                ${{venueHtml}}
+              </div>
+              <h2><a href="${{esc(item.url)}}" target="_blank" rel="noopener">${{esc(item.title)}}</a></h2>
+              ${{authorsHtml}}
+              ${{specimenHtml}}
+              ${{summaryHtml}}
+              ${{highlightsHtml}}
+              ${{paletteHtml}}
+              <div class="meta-chips">${{fontsHtml}}${{tagsHtml}}</div>
+              <div class="links">${{links}}</div>
             </div>
-            <h2><a href="${{esc(item.url)}}" target="_blank" rel="noopener">${{esc(item.title)}}</a></h2>
-            ${{authorsHtml}}
-            ${{summaryHtml}}
-            ${{highlightsHtml}}
-            ${{paletteHtml}}
-            <div class="meta-chips">${{fontsHtml}}${{tagsHtml}}</div>
-            <div class="links">${{links}}</div>
           </article>
         `;
       }}).join("");
+    }}
+
+    function renderLightbox() {{
+      const item = state.lbItem;
+      if (!item) return;
+      lbTitleEl.textContent = item.title;
+      lbOpenLink.href = item.url;
+      lbModeBtn.textContent = state.lbLive ? "Screenshot" : "Live Embed";
+
+      if (state.lbLive) {{
+        lbStageEl.innerHTML = `
+          <iframe src="${{esc(item.url)}}" title="${{esc(item.title)}}" referrerpolicy="no-referrer"></iframe>
+          <p class="lb-note">Note: Some sites (e.g. X/Twitter) block iframe embedding — use "Open Site ↗" if blank.</p>
+        `;
+      }} else {{
+        lbStageEl.innerHTML = item.preview
+          ? `<img src="${{esc(item.preview)}}" alt="${{esc(item.title)}}" />`
+          : `<p class="lb-note">No screenshot available yet.</p>`;
+      }}
+
+      const swatches = item.palette.map(hex =>
+        `<button class="swatch" data-copy="${{esc(hex)}}" type="button"><span class="dot" style="background:${{esc(hex)}}"></span>${{esc(hex.toUpperCase())}}</button>`
+      ).join("");
+      const bullets = item.highlights.map(h => `<li>${{esc(h)}}</li>`).join("");
+      lbMetaEl.innerHTML = `
+        <div class="swatches" style="margin-bottom:0.6rem">${{swatches}}</div>
+        ${{bullets ? `<ul class="highlights">${{bullets}}</ul>` : ""}}
+      `;
+    }}
+
+    function openLightbox(itemId) {{
+      const item = itemById[itemId];
+      if (!item) return;
+      state.lbItem = item;
+      state.lbLive = false;
+      renderLightbox();
+      lightboxEl.showModal();
     }}
 
     pillsEl.addEventListener("click", (e) => {{
@@ -818,11 +1147,31 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
       renderGrid();
     }});
 
-    gridEl.addEventListener("click", (e) => {{
+    sampleTextEl.addEventListener("input", (e) => {{
+      state.sampleText = e.target.value;
+      renderGrid();
+    }});
+
+    sampleSizeEl.addEventListener("input", (e) => {{
+      state.sampleSize = Number(e.target.value);
+      renderGrid();
+    }});
+
+    document.getElementById("typeTesterBtn").addEventListener("click", () => {{
+      state.showTypeTester = !state.showTypeTester;
+      renderGrid();
+    }});
+
+    document.addEventListener("click", (e) => {{
       const copyBtn = e.target.closest("[data-copy]");
       if (copyBtn) {{
         const val = copyBtn.dataset.copy;
         navigator.clipboard?.writeText(val).then(() => showToast(`Copied ${{val}}`));
+        return;
+      }}
+      const zoomBtn = e.target.closest("[data-zoom]");
+      if (zoomBtn) {{
+        openLightbox(zoomBtn.dataset.zoom);
         return;
       }}
       const tagBtn = e.target.closest("[data-tag]");
@@ -838,6 +1187,16 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
         state.chipValue = fontBtn.dataset.font;
         renderGrid();
       }}
+    }});
+
+    lbModeBtn.addEventListener("click", () => {{
+      state.lbLive = !state.lbLive;
+      renderLightbox();
+    }});
+
+    document.getElementById("lbCloseBtn").addEventListener("click", () => lightboxEl.close());
+    lightboxEl.addEventListener("click", (e) => {{
+      if (e.target === lightboxEl) lightboxEl.close();
     }});
 
     document.getElementById("clearFilterBtn").addEventListener("click", () => {{
@@ -862,12 +1221,13 @@ def render_gallery_html(categories: list[dict], items: list[dict]) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build README.md and docs/index.html from data/collection.toml.")
+    parser = argparse.ArgumentParser(description="Build palettes, README.md, and docs/index.html from data/collection.toml.")
     parser.add_argument("--check", action="store_true", help="Validate TOML and check that generated files are up to date.")
     args = parser.parse_args()
 
     categories, items = load_and_validate()
-    readme_content = render_readme(categories, items)
+    palette_svgs = compute_palette_svgs(items)
+    readme_content = render_readme(categories, items, palette_svgs)
     gallery_content = render_gallery_html(categories, items)
 
     if args.check:
@@ -876,16 +1236,31 @@ def main() -> None:
             stale.append("README.md")
         if not DOCS_PATH.is_file() or DOCS_PATH.read_text(encoding="utf-8") != gallery_content:
             stale.append("docs/index.html")
+        for fname, content in palette_svgs.items():
+            p = PALETTES_DIR / fname
+            if not p.is_file() or p.read_text(encoding="utf-8") != content:
+                stale.append(f"docs/assets/palettes/{fname}")
         if stale:
             print(f"Out of sync: {', '.join(stale)}. Run `python3 scripts/build.py`.", file=sys.stderr)
             raise SystemExit(1)
         print(f"OK: {len(items)} items validated, generated files are up to date.")
         return
 
+    PALETTES_DIR.mkdir(parents=True, exist_ok=True)
+    # Remove stale palette SVGs
+    for existing in PALETTES_DIR.glob("*.svg"):
+        if existing.name not in palette_svgs:
+            existing.unlink()
+    for fname, content in palette_svgs.items():
+        (PALETTES_DIR / fname).write_text(content, encoding="utf-8")
+
     README_PATH.write_text(readme_content, encoding="utf-8")
     DOCS_PATH.parent.mkdir(parents=True, exist_ok=True)
     DOCS_PATH.write_text(gallery_content, encoding="utf-8")
-    print(f"Generated README.md and docs/index.html ({len(items)} items across {len(categories)} categories).")
+    print(
+        f"Generated {len(palette_svgs)} palette SVGs, README.md, and docs/index.html "
+        f"({len(items)} items across {len(categories)} categories)."
+    )
 
 
 if __name__ == "__main__":

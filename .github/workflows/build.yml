@@ -6,12 +6,12 @@ on:
     paths:
       - "data/collection.toml"
       - "scripts/build.py"
-      - "assets/previews/**"
+      - "docs/assets/previews/**"
   pull_request:
     paths:
       - "data/collection.toml"
       - "scripts/build.py"
-      - "assets/previews/**"
+      - "docs/assets/previews/**"
   workflow_dispatch:
 
 permissions:
@@ -40,10 +40,10 @@ jobs:
       - name: Commit updated outputs if changed
         if: github.event_name != 'pull_request'
         run: |
-          if ! git diff --quiet README.md docs/index.html; then
+          if ! git diff --quiet README.md docs/index.html docs/assets/palettes; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add README.md docs/index.html
+            git add README.md docs/index.html docs/assets/palettes
             git commit -m "chore: rebuild README and gallery [skip ci]"
             git push
           fi

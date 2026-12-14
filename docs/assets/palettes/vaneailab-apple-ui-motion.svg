@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="344" height="50" viewBox="0 0 344 50" role="img" aria-label="Color palette">
+  <style>
+    .hex { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #6e7781; }
+  </style>
+  <rect x="4" y="4" width="78" height="26" rx="6" fill="#FFFFFF" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>
+  <text x="43.0" y="43" text-anchor="middle" class="hex">#FFFFFF</text>
+  <rect x="90" y="4" width="78" height="26" rx="6" fill="#EFEFF4" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>
+  <text x="129.0" y="43" text-anchor="middle" class="hex">#EFEFF4</text>
+  <rect x="176" y="4" width="78" height="26" rx="6" fill="#1D1D1F" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>
+  <text x="215.0" y="43" text-anchor="middle" class="hex">#1D1D1F</text>
+  <rect x="262" y="4" width="78" height="26" rx="6" fill="#3291FF" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>
+  <text x="301.0" y="43" text-anchor="middle" class="hex">#3291FF</text>
+</svg>

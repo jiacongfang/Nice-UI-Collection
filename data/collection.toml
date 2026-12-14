@@ -76,3 +76,60 @@ highlights = [
   "Hanken Grotesk + DM Mono pairing with uppercase monospace section labels and sticky numbered navigation (1 Motivation -> 4 LUT Editing)",
   "Real models running directly in-browser (Three.js + WebGL): .cube LUT explorer, style blending, interactive LUT editing, and 'Try your own photo'"
 ]
+
+[[items]]
+id = "allo"
+title = "Allo — Free Open-Source Variable Font & Interactive Specimen"
+category = "typography"
+url = "https://allo.joshpuckett.me/"
+repo = "https://github.com/joshpuckett/allo"
+venue = "SIL OFL · Open Source"
+authors = "Josh Puckett"
+added = "2026-12-14"
+tags = ["variable-font", "open-source", "sans-serif", "ui-font", "interactive-specimen", "light-theme"]
+fonts = ["Allo"]
+palette = ["#FCFCFC", "#141414", "#FF6A14", "#2B6CB0", "#22A06B"]
+summary = "Free open-source sans-serif variable font (SIL OFL) with Weight, Roundness, and Optical Size axes — presented via an exceptionally playful interactive type specimen site."
+highlights = [
+  "Three continuous variable axes: Weight (100–900), Roundness (0–100), and Optical Size (9–32), plus true drawn obliques in every weight",
+  "Screen/UI-ready micro-details: tabular figures, real fractions, smart raised punctuation next to capitals, auto-arrows, built-in icons, and 70+ languages (1023 glyphs)",
+  "The specimen website itself is a masterclass in interactive typography storytelling: colorful playful sticker cards, crisp hairline micro-labels, and live variable-axis playgrounds"
+]
+
+[[items]]
+id = "optima"
+title = "Optima — Humanist Flared Sans-Serif Typeface"
+category = "typography"
+url = "https://en.wikipedia.org/wiki/Optima"
+venue = "Hermann Zapf · 1958"
+authors = "Hermann Zapf (Linotype / Stempel; pre-installed on macOS)"
+added = "2026-12-14"
+tags = ["humanist-sans", "flared-terminals", "editorial", "posters", "slides", "classic"]
+fonts = ["Optima"]
+palette = ["#FAF8F4", "#1B1A17", "#6B655B", "#8C3B2B"]
+specimen_font = "Optima, 'Optima LT Std', 'URW Classico', Candara, sans-serif"
+specimen_sample = "Geometry & Optics: Sculptural Clarity Without Serifs — 0123456789"
+summary = "Classic humanist sans-serif with subtle Roman-inspired flared stroke terminals — balancing timeless calligraphic elegance with modern sans-serif legibility."
+highlights = [
+  "Subtle flared terminals and modulated thick-thin strokes evoke classical serif authority without visual clutter",
+  "Shines on academic posters, keynote titles, figure headers, monograph covers, and minimalist project-page hero headings (built into macOS out of the box)",
+  "Pairs cleanly with a crisp geometric/humanist sans or technical monospace (e.g., IBM Plex Mono / DM Mono) for body copy, captions, and code"
+]
+
+[[items]]
+id = "vaneailab-apple-ui-motion"
+title = "怎么让 Gemini 4 Neon 做出苹果风的 UI 动效"
+category = "videos"
+url = "https://x.com/VaneAILab/status/2130228591401251178"
+venue = "X Article · 2026-12"
+authors = "不叫韦恩 (@VaneAILab)"
+added = "2026-12-14"
+tags = ["motion-graphics", "apple-style", "ui-animation", "ai-workflow", "prompt-workflow", "liquid-glass"]
+palette = ["#FFFFFF", "#EFEFF4", "#1D1D1F", "#3291FF"]
+summary = "A practical 5-step workflow for directing AI models to produce clean, restrained Apple-style Liquid Glass UI motion videos instead of noisy tech-demo visuals."
+highlights = [
+  "Restraint over flashiness: drop dark neon glows, gridlines, crosshairs, and HUD readouts — switch to alternating pure white (#FFFFFF) and iOS light gray (#EFEFF4) with generous negative space",
+  "Use real recognizable UI controls (toggles, segmented controls, sliders, search bars) rather than invented abstract shapes",
+  "5-step reproducible workflow: (1) feed concrete visual references -> (2) distill feel into numeric design tokens (heights 32/40/48px, gap >= 8px, spring omega=16/zeta=0.6) -> (3) explicitly state what NOT to include -> (4) inspect keyframe screenshots before rendering -> (5) iterate with short, specific critiques"
+]
+

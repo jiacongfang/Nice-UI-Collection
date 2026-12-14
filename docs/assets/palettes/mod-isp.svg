@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="430" height="50" viewBox="0 0 430 50" role="img" aria-label="Color palette">
+  <style>
+    .hex { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #6e7781; }
+  </style>
+  <rect x="4" y="4" width="78" height="26" rx="6" fill="#FBFBFA" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>
+  <text x="43.0" y="43" text-anchor="middle" class="hex">#FBFBFA</text>
+  <rect x="90" y="4" width="78" height="26" rx="6" fill="#16181B" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>
+  <text x="129.0" y="43" text-anchor="middle" class="hex">#16181B</text>
+  <rect x="176" y="4" width="78" height="26" rx="6" fill="#C4401A" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>
+  <text x="215.0" y="43" text-anchor="middle" class="hex">#C4401A</text>
+  <rect x="262" y="4" width="78" height="26" rx="6" fill="#A7C4FF" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>
+  <text x="301.0" y="43" text-anchor="middle" class="hex">#A7C4FF</text>
+  <rect x="348" y="4" width="78" height="26" rx="6" fill="#1D3A8A" stroke="#8c959f" stroke-opacity="0.38" stroke-width="1"/>
+  <text x="387.0" y="43" text-anchor="middle" class="hex">#1D3A8A</text>
+</svg>
