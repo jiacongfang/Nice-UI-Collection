@@ -1,0 +1,49 @@
+name: Build Collection Catalog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "data/collection.toml"
+      - "scripts/build.py"
+      - "assets/previews/**"
+  pull_request:
+    paths:
+      - "data/collection.toml"
+      - "scripts/build.py"
+      - "assets/previews/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate on pull request
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/build.py --check
+
+      - name: Rebuild README.md and docs/index.html
+        if: github.event_name != 'pull_request'
+        run: python3 scripts/build.py
+
+      - name: Commit updated outputs if changed
+        if: github.event_name != 'pull_request'
+        run: |
+          if ! git diff --quiet README.md docs/index.html; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add README.md docs/index.html
+            git commit -m "chore: rebuild README and gallery [skip ci]"
+            git push
+          fi

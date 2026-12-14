@@ -1,0 +1,78 @@
+# Nice-UI-Collection — Single Source of Truth
+# Edit this file (or run `python3 scripts/add.py <url>`), then run `python3 scripts/build.py`.
+# README.md and docs/index.html are auto-generated from this file.
+
+[[categories]]
+id = "project-pages"
+name = "Research Project Pages"
+icon = "🌐"
+description = "Interactive demos, editorial layouts, storytelling explainers, and refined academic websites."
+
+[[categories]]
+id = "figures"
+name = "Figures & Scientific Plots"
+icon = "📊"
+description = "Clean architecture diagrams, data visualizations, qualitative comparison layouts, and color systems."
+
+[[categories]]
+id = "typography"
+name = "Typography & Fonts"
+icon = "🔤"
+description = "Font pairings, monospace/sans combinations, and type hierarchies for papers, web pages, and slides."
+
+[[categories]]
+id = "videos"
+name = "Presentation & Teaser Videos"
+icon = "🎬"
+description = "Compelling paper teasers, motion graphics, oral talks, and visual storytelling reels."
+
+[[categories]]
+id = "tools"
+name = "Templates & Design Resources"
+icon = "🛠️"
+description = "Reusable web templates, plotting libraries, icon packs, and color palette references."
+
+# ---------------------------------------------------------------------------
+# Items
+# ---------------------------------------------------------------------------
+
+[[items]]
+id = "mod-isp"
+title = "MOD-ISP: A Modular, Open, and Differentiable Image Signal Processor"
+category = "project-pages"
+url = "https://modisp.github.io/"
+repo = "https://github.com/KaranpreetRaja/modisp"
+venue = "arXiv 2026"
+authors = "Karanpreet Raja, SaiKiran Tedla, Michael S. Brown (York University & University of Toronto)"
+added = "2026-12-14"
+tags = ["interactive-demo", "webgl", "editorial", "design-tokens", "light-theme", "pipeline-diagram", "isp"]
+fonts = ["IBM Plex Sans", "IBM Plex Mono"]
+palette = ["#FBFBFA", "#16181B", "#C4401A", "#A7C4FF", "#1D3A8A"]
+summary = "PyTorch 17-stage DNG-compliant differentiable ISP paired with a crisp editorial project page and an in-browser WebGL interactive demo."
+highlights = [
+  "Shared CSS design token system (tokens.css) using a warm paper ground (#FBFBFA), hairline borders, and vermilion accent (#C4401A)",
+  "Self-hosted IBM Plex Sans + IBM Plex Mono typography for clean technical readability",
+  "In-browser WebGL interactive demo stepping through 17 ISP stages with split comparison sliders (vs. DNG SDK, RawPy, Darktable) and a spotlight tutorial",
+  "Web pipeline diagrams intentionally harmonized with the paper's figure palette (#A7C4FF fills with #1D3A8A navy ink)"
+]
+
+[[items]]
+id = "glut"
+title = "GLUT: 3D Gaussian Lookup Table for Continuous Color Transformation"
+category = "project-pages"
+url = "https://color.cvc.uab.cat/glut/"
+paper = "https://arxiv.org/abs/2605.19889"
+repo = "https://github.com/CVC-Color/glut"
+venue = "NeurIPS 2026"
+authors = "Danna Xue, David Serrano-Lozano, Shaolin Su, Javier Vazquez-Corral (Color Group @ CVC / UAB)"
+added = "2026-12-14"
+tags = ["interactive-demo", "threejs", "dark-theme", "storytelling", "color-science", "try-your-own-photo"]
+fonts = ["Hanken Grotesk", "DM Mono"]
+palette = ["#0B0C0E", "#131519", "#E8EAED", "#2BB3A3", "#E8505B", "#6F95EA"]
+summary = "Continuous, compact, and editable Gaussian-based 3D color LUT representation showcased in a disciplined dark-mode interactive explainer."
+highlights = [
+  "Intentional dark studio palette (#0B0C0E ground, #131519 demo stage) constrained strictly to three logo hues (teal, red, blue) so photos stay focal",
+  "Balanced reading geometry: centered 46rem prose column paired with a slightly wider 50rem interactive demo stage",
+  "Hanken Grotesk + DM Mono pairing with uppercase monospace section labels and sticky numbered navigation (1 Motivation -> 4 LUT Editing)",
+  "Real models running directly in-browser (Three.js + WebGL): .cube LUT explorer, style blending, interactive LUT editing, and 'Try your own photo'"
+]
